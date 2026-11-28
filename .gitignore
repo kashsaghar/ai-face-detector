@@ -1,7 +1,7 @@
 data/
 Dataset/
-models/
-*.keras
+models/backup/
+models/*_last.keras
 *.h5
 kaggle.json
 __pycache__/
