@@ -104,4 +104,5 @@ with gr.Blocks(title="Real vs AI-Generated Face Detection") as demo:
         gr.Examples(examples=examples, inputs=image_input)
 
 if __name__ == "__main__":
-    demo.launch(share=False)
+    port = int(os.environ.get("PORT", 7860))
+    demo.launch(share=False, server_name="0.0.0.0", server_port=port)
