@@ -11,18 +11,25 @@ import tensorflow as tf
 from src.config import CNN_IMG_SIZE, MODELS_DIR, TL_IMG_SIZE
 from src.gradcam import make_gradcam_overlay
 
-MOBILENET_PATH = os.path.join(MODELS_DIR, "mobilenet_best.keras")
-CNN_PATH = os.path.join(MODELS_DIR, "cnn_best.keras")
+MODEL_SPECS = {
+    "cnn": {
+        "path": os.path.join(MODELS_DIR, "cnn_best.keras"),
+        "img_size": CNN_IMG_SIZE,
+        "display_name": "Custom CNN",
+    },
+    "mobilenet": {
+        "path": os.path.join(MODELS_DIR, "mobilenet_best.keras"),
+        "img_size": TL_IMG_SIZE,
+        "display_name": "MobileNetV2 (fine-tuned)",
+    },
+}
 
-if os.path.exists(MOBILENET_PATH):
-    MODEL = tf.keras.models.load_model(MOBILENET_PATH)
-    IMG_SIZE = TL_IMG_SIZE
-    MODEL_NAME = "mobilenet"
-elif os.path.exists(CNN_PATH):
-    MODEL = tf.keras.models.load_model(CNN_PATH)
-    IMG_SIZE = CNN_IMG_SIZE
-    MODEL_NAME = "cnn"
-else:
+MODELS = {}
+for name, spec in MODEL_SPECS.items():
+    if os.path.exists(spec["path"]):
+        MODELS[name] = tf.keras.models.load_model(spec["path"])
+
+if not MODELS:
     raise FileNotFoundError(
         "No trained model found in models/. Train a model first "
         "(python -m src.train --model cnn|mobilenet) or download the "
@@ -32,24 +39,33 @@ else:
 EXAMPLES_DIR = os.path.join(os.path.dirname(__file__), "examples")
 
 DESCRIPTION = (
-    "Upload a face photo to see whether it looks like a real photo or an "
-    "AI-generated (StyleGAN) face, with a Grad-CAM explanation of which "
-    "regions the model focused on.\n\n"
+    "Upload a face photo to compare the custom CNN and the fine-tuned MobileNetV2 "
+    "side by side, with Grad-CAM explanations of which regions each model focused on.\n\n"
     "Trained on StyleGAN faces; works best on front-facing face photos."
 )
 
 
+def _predict_one(name, image):
+    model = MODELS[name]
+    img_size = MODEL_SPECS[name]["img_size"]
+    img = cv2.resize(image, img_size).astype(np.float32)
+    prob_real = float(model.predict(np.expand_dims(img, 0), verbose=0)[0, 0])
+    labels = {"Real": prob_real, "AI-Generated": 1 - prob_real}
+    _, overlay = make_gradcam_overlay(model, img)
+    return labels, overlay
+
+
 def predict(image):
     if image is None:
-        return None, None
+        return None, None, None, None
 
-    img = cv2.resize(image, IMG_SIZE).astype(np.float32)
-    prob_real = float(MODEL.predict(np.expand_dims(img, 0), verbose=0)[0, 0])
-
-    labels = {"Real": prob_real, "AI-Generated": 1 - prob_real}
-
-    _, overlay = make_gradcam_overlay(MODEL, img)
-    return labels, overlay
+    outputs = []
+    for name in ("cnn", "mobilenet"):
+        if name in MODELS:
+            outputs.extend(_predict_one(name, image))
+        else:
+            outputs.extend([None, None])
+    return outputs
 
 
 def build_examples():
@@ -62,17 +78,30 @@ def build_examples():
     ]
 
 
-demo = gr.Interface(
-    fn=predict,
-    inputs=gr.Image(label="Upload a face image"),
-    outputs=[
-        gr.Label(label="Prediction"),
-        gr.Image(label="Grad-CAM overlay"),
-    ],
-    title="Real vs AI-Generated Face Detection",
-    description=DESCRIPTION,
-    examples=build_examples() or None,
-)
+with gr.Blocks(title="Real vs AI-Generated Face Detection") as demo:
+    gr.Markdown("# Real vs AI-Generated Face Detection")
+    gr.Markdown(DESCRIPTION)
+
+    image_input = gr.Image(label="Upload a face image")
+    run_btn = gr.Button("Compare models", variant="primary")
+
+    with gr.Row():
+        with gr.Column():
+            gr.Markdown(f"### {MODEL_SPECS['cnn']['display_name']}")
+            cnn_label = gr.Label(label="Prediction")
+            cnn_gradcam = gr.Image(label="Grad-CAM overlay")
+        with gr.Column():
+            gr.Markdown(f"### {MODEL_SPECS['mobilenet']['display_name']}")
+            mobilenet_label = gr.Label(label="Prediction")
+            mobilenet_gradcam = gr.Image(label="Grad-CAM overlay")
+
+    outputs = [cnn_label, cnn_gradcam, mobilenet_label, mobilenet_gradcam]
+    run_btn.click(fn=predict, inputs=image_input, outputs=outputs)
+    image_input.change(fn=predict, inputs=image_input, outputs=outputs)
+
+    examples = build_examples()
+    if examples:
+        gr.Examples(examples=examples, inputs=image_input)
 
 if __name__ == "__main__":
     demo.launch(share=False)
