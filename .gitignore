@@ -6,5 +6,6 @@ models/*_last.keras
 kaggle.json
 __pycache__/
 .ipynb_checkpoints/
+.gradio/
 venv/
 CLAUDE.md
