@@ -108,8 +108,26 @@ python -m src.gradcam --model mobilenet
 python app/app.py
 ```
 
-Loads `models/mobilenet_best.keras` (falls back to the CNN if missing), opens at
+Loads both trained models and shows the CNN and MobileNetV2 predictions side by side
+(each with its own Grad-CAM overlay) for a single uploaded image, at
 `http://127.0.0.1:7860`.
+
+To get a public link without any third-party hosting account:
+
+- **Gradio's own tunnel** (works if your network allows it): `GRADIO_SHARE=1 python app/app.py`
+  gives a temporary `https://xxxxx.gradio.live` link, valid up to 72 hours. On Windows, the
+  `frpc` helper binary this relies on can get quarantined by Windows Defender -- restore it
+  from Protection History and add an exclusion for
+  `%USERPROFILE%\.cache\huggingface\gradio\frpc` if the share link fails to create.
+- **Cloudflare Tunnel** (works on stricter networks, since it only needs outbound HTTPS):
+  install `cloudflared` (`winget install --id Cloudflare.cloudflared -e`), run `python app/app.py`
+  normally, then in a second terminal run `cloudflared tunnel --url http://localhost:7860`. It
+  prints a public `https://xxxxx.trycloudflare.com` link. Both the app and the tunnel process
+  need to keep running for the link to stay up.
+
+Hugging Face Spaces was evaluated for a persistent deployment but currently requires a PRO
+subscription to host a Gradio/Docker Space even on the free CPU tier, so this project uses the
+tunnel approaches above instead.
 
 ### 7. Colab (full GPU training)
 
